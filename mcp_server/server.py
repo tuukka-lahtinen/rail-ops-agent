@@ -108,10 +108,12 @@ def get_train_delay(train_number: int, date: str) -> dict:
 
     worst = max(rows, key=lambda r: r["difference_minutes"] or 0)
     causes = query(
-        """SELECT r.station_code, c.category_code, c1.name AS category_name,
+        """SELECT r.station_code, s.name AS station_name,
+                  c.category_code, c1.name AS category_name,
                   c.detailed_code, c2.name AS detailed_name
            FROM row_causes c
            JOIN timetable_rows r USING (departure_date, train_number, row_index)
+           LEFT JOIN stations s ON s.short_code = r.station_code
            LEFT JOIN cause_codes c1 ON c1.level = 1 AND c1.code = c.category_code
            LEFT JOIN cause_codes c2 ON c2.level = 2 AND c2.code = c.detailed_code
            WHERE c.departure_date = %s AND c.train_number = %s
