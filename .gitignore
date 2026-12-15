@@ -1,0 +1,13 @@
+.venv/
+.env
+*.log
+traces/
+eval_runs/
+data/
+*.json.gz
+day.json
+.mcp.json
+.claude/settings.local.json
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store

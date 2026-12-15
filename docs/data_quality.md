@@ -50,3 +50,6 @@ Among non-cancelled trains, 70,047 rows (3.4 %) have no actual time. These are m
 ## Open checks
 - Verify whether category E causes occur mainly on rows with negative delay
 - Check whether cause coverage differs between long-distance and commuter trains
+
+## Cause attribution
+Causes are recorded per station but without the number of minutes each cause added. When a train has several recorded causes along its route, the data cannot split the total delay between them. The agent reports all recorded causes in route order and states this limitation instead of attributing minutes.
