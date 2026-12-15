@@ -15,3 +15,16 @@ Four questions were tested manually in Claude Code before automated evaluation. 
 - The agent translated Finnish cause category names into English on its own. The translations were correct, but they are model output and not tool data.
 - In a multi-turn session the agent reuses earlier context, so automated evaluation must run each question in a fresh session.
 - Cause rows returned only station codes. Station names were added to get_train_delay after this test.
+
+## Baseline (v1 question set)
+First automated run on 50 questions generated from the database. Each question runs in a fresh Claude Code session with only the rail-ops tools available.
+
+| Type | N | Accuracy | Correct tool | Avg tool calls | Avg seconds |
+|---|---|---|---|---|---|
+| train_delay | 20 | 100% | 100% | 1.0 | 3.4 |
+| station_avg | 15 | 100% | 100% | 2.0 | 5.2 |
+| top_cause | 10 | 100% | 100% | 2.0 | 5.0 |
+| no_data | 5 | 100% | 100% | 1.4 | 4.5 |
+| ALL | 50 | 100% | 100% | 1.5 | 4.4 |
+
+The agent answered every question correctly and always used find_station before station tools. The v1 set has a ceiling effect, since all questions use exact ISO dates, one clear intent and a strict answer format. A harder question set is needed to measure further changes.

@@ -1,0 +1,138 @@
+"""Run evaluation questions through Claude Code and score the answers."""
+import datetime as dt
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from collections import defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+QUESTIONS = ROOT / "evals" / "questions.jsonl"
+RUN_DIR = ROOT / "eval_runs" / dt.datetime.now().strftime("%Y%m%d_%H%M%S")
+LIMIT = int(sys.argv[1]) if len(sys.argv) > 1 else None
+
+EXPECTED_TOOL = {
+    "train_delay": "get_train_delay",
+    "station_avg": "station_delay_summary",
+    "top_cause": "top_delay_causes",
+}
+DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+NUMBER = re.compile(r"-?\d+(?:[.,]\d+)?")
+
+
+def ask_agent(question):
+    """Model-agnostic interface: returns (answer, tool_calls, raw_events).
+    Swap the body of this function to evaluate another model or client."""
+    cmd = [
+        "claude", "-p", question,
+        "--output-format", "stream-json", "--verbose",
+        "--tools", "",
+        "--allowedTools", "mcp__rail-ops__*",
+        "--permission-prompts", "none",
+        "--no-session-persistence",
+        "--max-turns", "8",
+    ]
+    env = {**os.environ, "ENABLE_CLAUDEAI_MCP_SERVERS": "false"}
+    proc = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=300)
+
+    events = []
+    for line in proc.stdout.splitlines():
+        line = line.strip()
+        if line.startswith("{"):
+            try:
+                events.append(json.loads(line))
+            except json.JSONDecodeError:
+                pass
+
+    tool_calls, answer = [], ""
+    for e in events:
+        if e.get("type") == "assistant":
+            for block in e.get("message", {}).get("content", []):
+                if block.get("type") == "tool_use":
+                    tool_calls.append({"name": block.get("name", ""), "input": block.get("input", {})})
+        elif e.get("type") == "result":
+            answer = e.get("result", "") or ""
+    if not events and proc.stderr:
+        answer = f"[claude error] {proc.stderr.strip()[:200]}"
+    return answer, tool_calls, events
+
+
+def score(item, answer):
+    text = answer.strip().lower()
+    truth = item["truth"]
+    if truth == "no data":
+        return "no data" in text
+    if "no data" in text:
+        return False
+    if item["type"] == "top_cause":
+        return re.search(rf"\b{re.escape(str(truth).lower())}\b", text) is not None
+    match = NUMBER.search(DATE.sub("", text))
+    if not match:
+        return False
+    value = float(match.group().replace(",", "."))
+    tolerance = 1.0 if item["type"] == "train_delay" else 0.15
+    return abs(value - float(truth)) <= tolerance
+
+
+def main():
+    items = [json.loads(line) for line in QUESTIONS.read_text(encoding="utf-8").splitlines()]
+    if LIMIT:
+        items = items[:LIMIT]
+    RUN_DIR.mkdir(parents=True, exist_ok=True)
+
+    results = []
+    for item in items:
+        started = time.perf_counter()
+        answer, tool_calls, events = ask_agent(item["question"])
+        seconds = time.perf_counter() - started
+
+        names = [t["name"] for t in tool_calls]
+        expected = EXPECTED_TOOL.get(item["type"])
+        result = {
+            "id": item["id"],
+            "type": item["type"],
+            "truth": item["truth"],
+            "answer": answer.strip(),
+            "correct": score(item, answer),
+            "tool_ok": expected is None or any(expected in n for n in names),
+            "tool_calls": tool_calls,
+            "n_tool_calls": len(tool_calls),
+            "seconds": round(seconds, 1),
+        }
+        results.append(result)
+        (RUN_DIR / f"{item['id']}.jsonl").write_text(
+            "\n".join(json.dumps(e, ensure_ascii=False) for e in events), encoding="utf-8")
+
+        mark = "OK " if result["correct"] else "ERR"
+        print(f"{mark} {item['id']} {item['type']:<12} truth={item['truth']!s:<8} "
+              f"answer={answer.strip()[:40]!r} tools={len(names)}")
+        time.sleep(2)
+
+    groups = defaultdict(list)
+    for r in results:
+        groups[r["type"]].append(r)
+    groups["ALL"] = results
+
+    lines = ["| Type | N | Accuracy | Correct tool | Avg tool calls | Avg seconds |",
+             "|---|---|---|---|---|---|"]
+    for name, rs in groups.items():
+        n = len(rs)
+        lines.append(
+            f"| {name} | {n} | {sum(r['correct'] for r in rs) / n:.0%} "
+            f"| {sum(r['tool_ok'] for r in rs) / n:.0%} "
+            f"| {sum(r['n_tool_calls'] for r in rs) / n:.1f} "
+            f"| {sum(r['seconds'] for r in rs) / n:.1f} |")
+    summary = "\n".join(lines)
+    print("\n" + summary)
+
+    (RUN_DIR / "results.json").write_text(
+        json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
+    (RUN_DIR / "summary.md").write_text(summary + "\n", encoding="utf-8")
+    print(f"\nSaved to {RUN_DIR.relative_to(ROOT)}")
+
+
+if __name__ == "__main__":
+    main()
