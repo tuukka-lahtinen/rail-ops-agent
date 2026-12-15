@@ -28,3 +28,40 @@ First automated run on 50 questions generated from the database. Each question r
 | ALL | 50 | 100% | 100% | 1.5 | 4.4 |
 
 The agent answered every question correctly and always used find_station before station tools. The v1 set has a ceiling effect, since all questions use exact ISO dates, one clear intent and a strict answer format. A harder question set is needed to measure further changes.
+
+## v2 results (before changes)
+
+| Type | N | Accuracy | Correct tool | Avg tool calls | Avg seconds |
+|---|---|---|---|---|---|
+| natural_en | 5 | 100% | 100% | 1.0 | 3.5 |
+| finnish | 5 | 100% | 100% | 1.0 | 3.6 |
+| ambiguous | 5 | 100% | 100% | 2.2 | 6.0 |
+| comparison | 5 | 100% | 100% | 4.2 | 6.1 |
+| partial_range | 5 | 80% | 100% | 2.0 | 8.9 |
+| no_cause | 5 | 100% | 100% | 1.0 | 5.2 |
+| calc | 5 | 0% | 100% | 3.0 | 9.6 |
+| ALL | 35 | 83% | 100% | 2.1 | 6.1 |
+
+The agent handled natural dates, Finnish questions and ambiguous station names without errors, and never invented a delay cause. Tool selection was correct for every question.
+
+All calc questions failed because the agent followed rule 1 in CLAUDE.md literally. It retrieved both numbers but refused to subtract them. The rule was meant to stop the agent from estimating values the tools do not provide, but its wording also blocks simple arithmetic on tool results.
+
+| Type | Before | After |
+|---|---|---|
+| calc | 0% | 100% |
+| partial_range | 80% | 100% |
+| comparison | 100% | 80% |
+| ALL | 83% | 97% |
+
+The rule change fixed all calc questions. It also caused one regression in comparison. In v2q020 the agent answered correctly but added an explanation naming both stations, since the new rule asks it to show input values. The question asked for only the station name, and the scorer rejected any answer that mentioned the other station.
+
+## Iteration 2
+
+### Eval fix: score comparison answers on the first line
+The answer to a comparison question is the first line. Text after it is explanation. Comparison checks now look only at the first line. Rescoring the saved answers changed only v2q020 from incorrect to correct.
+
+### Agent change: respect requested answer format in rule 1
+Rule 1 now ends with "unless the user asks for a bare answer", matching the exception in rule 3.
+
+### Note on variance
+Each category has only five questions, so one error changes accuracy by 20 percentage points. Tool call counts also vary between runs, for example v2q015 used three calls in the first run and two in the second. Single-run differences of one question should not be read as real changes.
