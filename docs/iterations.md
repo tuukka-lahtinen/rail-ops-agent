@@ -65,3 +65,9 @@ Rule 1 now ends with "unless the user asks for a bare answer", matching the exce
 
 ### Note on variance
 Each category has only five questions, so one error changes accuracy by 20 percentage points. Tool call counts also vary between runs, for example v2q015 used three calls in the first run and two in the second. Single-run differences of one question should not be read as real changes.
+
+## Next steps
+- Run the v2 set again to confirm the rule 1 change from iteration 2
+- Step 10, docstring comparison with minimal descriptions
+- Step 11, README
+- Step 12, pre-publication checks and push to GitHub
