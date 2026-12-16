@@ -114,6 +114,13 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO rail_reader;
 \q
 ```
 
+To scan commits for secrets, install gitleaks and the pre-commit hook.
+
+```bash
+brew install gitleaks
+pre-commit install
+```
+
 Copy `.env.example` to `.env` and add the passwords. Then load data, register the MCP server and run the evaluations.
 
 ```bash
